@@ -78,6 +78,9 @@ Scan_Results_Nz_32
 /.letta_hpc/
 /.sources/
 
+# Generated test and benchmark results; reference fixtures belong in tests/data.
+/tests/results/
+
 # A separately versioned site checkout and local benchmark run output.
 /website/
 /examples/mps/results/*.json

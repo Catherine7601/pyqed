@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from weakref import ref
 
 import numpy as np
 import pytest
@@ -6,6 +7,29 @@ from scipy.linalg import expm
 
 from pyqed.qchem import Molecule
 from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
+
+
+@pytest.mark.parametrize("factorized", [False, True])
+def test_trial_sigma_cache_holds_only_current_integral_views(monkeypatch, factorized):
+    solver = object.__new__(SecondOrderCASSCF)
+    solver._joint_trial_sigma_cache = {}
+    mc = object()
+    array = np.arange(12.).reshape(3, 2, 2)
+    h, v = array[0], array[1]
+    ref_h, ref_v = ref(h), ref(v)
+    if factorized:
+        build = "_make_factor_integral_sigma_casci"
+        cached = solver._cached_factor_integral_sigma_casci
+    else:
+        build = "_make_integral_sigma_casci"
+        cached = solver._cached_integral_sigma_casci
+    monkeypatch.setattr(solver, build, lambda mc, h1, eri: object())
+    result = cached(mc, h, v)
+    assert cached(mc, h, v) is result
+    del h, v
+    assert ref_h() is not None and ref_v() is not None
+    assert cached(mc, array[1], array[2]) is not result
+    assert ref_h() is None and ref_v() is None
 
 
 @pytest.mark.parametrize('mode,coupling,converged,nroots,allowed', [

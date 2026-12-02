@@ -83,14 +83,14 @@ def test_mcscf_zvector_rejects_rhs_layout_mismatch():
         system.solve(rhs)
 
 
-def test_mcscf_zvector_from_second_order_driver_smoke():
+def test_mcscf_zvector_from_second_order_driver_smoke(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
     from pyqed.qchem.mcscf.direct_ci import CASCI
     from pyqed.qchem.mcscf.zvector import MCSCFZVector
 
     mol = Molecule(atom="H 0 0 0; H 0 0 1.4", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     mc = CASCI(mf, ncas=2, nelecas=2, verbose=0).run(nstates=1, method="direct_ci")
     driver = SecondOrderCASSCF(mf, ncas=2, nelecas=2, max_cycle=1, verbose=0)
@@ -98,6 +98,8 @@ def test_mcscf_zvector_from_second_order_driver_smoke():
     driver.state_id = 0
 
     system = MCSCFZVector.from_second_order_driver(driver, mc, nroots=1)
+    with np.testing.assert_raises_regex(ValueError, "cannot be symmetrized"):
+        MCSCFZVector.from_second_order_driver(driver, mc, nroots=1, symmetrize=True)
 
     assert system.size == system.matrix.shape[0]
     assert system.orbital_size >= 0

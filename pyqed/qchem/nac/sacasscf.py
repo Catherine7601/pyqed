@@ -24,7 +24,7 @@ from pyqed.qchem.basis_derivatives import (
     one_index_one_electron_derivatives,
 )
 from pyqed.qchem.grad import sacasscf as sacasscf_grad
-from pyqed.qchem.mcscf.casci import CASCI, overlap
+from pyqed.qchem.mcscf.casci import CASCI, CASCIFrame, overlap
 from pyqed.qchem.mcscf.orbopt import (
     generalized_fock,
     orbital_gradient,
@@ -967,8 +967,8 @@ def relaxed_nac(
             raise ValueError("response_contraction='ao' is only available with response_rhs='state-pair'.")
         stationarity_derivatives = np.asarray(
             [
-                backend.stationarity_derivative(h1_mo[coord], eri_mo[coord], zvector)
-                for coord in range(ncoord)
+                backend.stationarity_derivative(h1, eri, zvector)
+                for h1, eri in zip(h1_mo, eri_mo)
             ],
             dtype=float,
         )
@@ -1043,7 +1043,9 @@ def relaxed_nac(
                             ci_values = (
                                 sacasscf_grad.lci_dot_dgci_cartesian(
                                     backend,
-                                    z_result.solution[zvector.orbital_size :],
+                                    # The AO kernel contracts 2 w (H - E)c,
+                                    # while the Z-vector CI rows use w (H - E)c.
+                                    0.5 * z_result.solution[zvector.orbital_size :],
                                     mo_coeff=mo_coeff,
                                 )
                                 / gap
@@ -1176,6 +1178,135 @@ class NACScanner:
 
     def as_scanner(self):
         return self
+
+
+class SACASSCFScanner:
+    """On-the-fly total state energies, total gradients and Cartesian NACs.
+
+    point_builder(R) returns a converged PyQED SecondOrderCASSCF at R (bohr).
+    Supply real, equally weighted roots with dense integrals. state_ids selects
+    energy-ordered surfaces from the optimized roots. Wavefunction overlaps
+    fix their signs between steps. Each as_scanner() starts a fresh history.
+
+    Gradient response follows Stålring et al., doi:10.1080/002689700110005642.
+    The default ETF couplings omit the CSF term for translational invariance.
+    Select ``nac_gauge="full"`` for derivatives of the full wavefunction,
+    including the moving AO basis (Fdez. Galván et al., doi:10.1021/acs.jctc.6b00384).
+    General angular-momentum conservation can require rotation factors as well
+    (Athavale et al., arXiv:2308.14621).
+    """
+
+    def __init__(self, point_builder, *, state_ids=None, gap_threshold=1e-8, nac_gauge="etfs"):
+        self.point_builder = point_builder
+        self.state_ids = None if state_ids is None else tuple(state_ids)
+        if self.state_ids is not None and (
+            not self.state_ids
+            or any(
+                not isinstance(i, (int, np.integer)) or i < 0 for i in self.state_ids
+            )
+            or tuple(sorted(set(self.state_ids))) != self.state_ids
+        ):
+            raise ValueError(
+                "state_ids must be distinct increasing nonnegative root indices."
+            )
+        if not np.isfinite(gap_threshold) or gap_threshold <= 0:
+            raise ValueError("gap_threshold must be positive and finite.")
+        if nac_gauge not in ("etfs", "full"):
+            raise ValueError("nac_gauge must be 'etfs' or 'full'.")
+        self.nac_gauge = nac_gauge
+        self.gap_threshold = gap_threshold
+        self.frame = self.phases = None
+        self.diagonal_overlaps = None
+
+    def as_scanner(self):
+        return type(self)(
+            self.point_builder,
+            state_ids=self.state_ids,
+            gap_threshold=self.gap_threshold,
+            nac_gauge=self.nac_gauge,
+        )
+
+    def __call__(self, coords):
+        driver = self.point_builder(coords)
+        if not driver.converged or not driver.casci.converged:
+            raise RuntimeError(
+                "SA-CASSCF and its CI roots must converge at every geometry."
+            )
+        weights = np.asarray(driver.weights)
+        if (
+            weights.ndim != 1
+            or not weights.size
+            or not np.allclose(weights, 1 / weights.size)
+        ):
+            raise ValueError("The response requires equally weighted SA-CASSCF roots.")
+        backend = ResponseBackend.from_driver(driver, driver.casci, nroots=weights.size)
+        states = (
+            tuple(range(weights.size)) if self.state_ids is None else self.state_ids
+        )
+        if states[-1] >= weights.size or len(driver.casci.ci) < weights.size:
+            raise ValueError("A requested surface lies outside the state average.")
+        all_energies = backend.energies
+        if np.any(np.diff(all_energies) < 0) or not np.isfinite(all_energies).all():
+            raise ValueError(
+                "SA-CASSCF roots must have finite, energy-ordered eigenvalues."
+            )
+        energies = all_energies[list(states)]
+        gaps = abs(energies[:, None] - all_energies)
+        gaps[np.arange(len(states)), states] = np.inf
+        if np.any(gaps <= self.gap_threshold):
+            raise ValueError(
+                "Selected adiabatic roots must be resolved from other averaged roots."
+            )
+
+        frame = CASCIFrame.from_casci(driver.casci)
+        if any(np.iscomplexobj(np.real_if_close(c)) for c in frame.ci):
+            raise ValueError("The scanner requires real SA-CASSCF wavefunctions.")
+        phases = np.ones(len(states))
+        diagonal = np.ones(len(states))
+        if self.frame is not None:
+            links = np.real_if_close(self.frame.overlap(frame))[
+                : weights.size, : weights.size
+            ]
+            if (
+                np.iscomplexobj(links)
+                or links.shape != (weights.size, weights.size)
+                or self.phases.shape != phases.shape
+            ):
+                raise ValueError("The scanner requires a consistent set of real roots.")
+            diagonal = links[states, states]
+            if np.any(abs(diagonal) < 1e-8) or np.any(
+                np.argmax(abs(links[list(states)]), axis=1) != states
+            ):
+                raise ValueError(
+                    "Ambiguous adiabatic root tracking; reduce the nuclear time step."
+                )
+            phases = self.phases * np.sign(diagonal)
+
+        pairs = [(i, j) for index, i in enumerate(states) for j in states[index + 1 :]]
+        h1, eri = driver._get_integrals(driver.mo_coeff)
+        z = MCSCFZVector.from_second_order_driver(
+            driver,
+            driver.casci,
+            h1_mo=h1,
+            eri_mo=eri,
+            nroots=weights.size,
+            symmetrize=False,
+        )
+        result = relaxed_nac(
+            backend,
+            z,
+            state_pairs=pairs,
+            gap_threshold=self.gap_threshold,
+            solve_response=True,
+            nac_gauge=self.nac_gauge,
+        )
+        gradients = sacasscf_grad.state_gradients(backend, z, result, states, h1, eri)
+        nac = (
+            result.nac[np.ix_(states, states)]
+            * (phases[:, None] * phases[None, :])[:, :, None]
+        )
+        self.frame, self.phases, self.diagonal_overlaps = frame, phases, abs(diagonal)
+        return energies, gradients, nac.reshape(len(states), len(states), -1, 3)
 
 
 def _phase_align_columns(overlaps: np.ndarray) -> np.ndarray:

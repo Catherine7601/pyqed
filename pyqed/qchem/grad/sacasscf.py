@@ -7,6 +7,31 @@ import numpy as np
 from pyqed.qchem.basis_derivatives import one_electron_derivatives, one_index_eri_derivatives
 from pyqed.qchem.mcscf.casci import make_tdm1, make_tdm2
 from pyqed.qchem.mcscf.orbopt import unpack_nonredundant
+from pyqed.qchem.mol import grad_nuc
+
+
+def state_gradients(backend, zvector, response, states, h1_mo, eri_mo):
+    """Total gradients of individual roots of a converged equal-weight SA-CASSCF.
+
+    Use the dense orbital/CI Lagrangian, following
+    Stålring, Bernhardsson and Lindh, doi:10.1080/002689700110005642.
+    response is the NACResult built using symmetric-metric integral derivatives.
+    Its diagonal electronic derivative is supplemented by nuclear repulsion
+    and the response of the common orbitals to each state's energy gradient.
+    """
+    nuclear = grad_nuc(backend.mf.mol).ravel()
+    gradients = np.asarray(response.gradients)[list(states)] + nuclear
+    nrot = zvector.orbital_size
+    if nrot:
+        rhs = np.zeros((zvector.size, len(states)))
+        for column, state in enumerate(states):
+            rhs[:nrot, column] = backend.driver._exact_orbital_gradient_vector(
+                backend.mc, h1_mo, eri_mo, backend.roots[state]
+            )
+        # Gauge rotations within the equally weighted root space are null modes.
+        multipliers = np.linalg.lstsq(zvector.matrix.T, -rhs, rcond=1e-10)[0]
+        gradients += (response.stationarity_derivatives @ multipliers).T
+    return gradients.reshape(len(states), -1, 3)
 
 
 def _resolve_mo_coeff(backend, mo_coeff=None) -> np.ndarray:
@@ -229,7 +254,7 @@ def lorb_dot_dgorb_cartesian(backend, orbital_z: np.ndarray, *, mo_coeff=None) -
 
 
 def lci_dot_dgci_cartesian(backend, ci_z: np.ndarray, *, mo_coeff=None) -> np.ndarray:
-    """Return native AO ``Lci · dGci/dR`` for SA-CASSCF data."""
+    """Contract the full CI energy gradient, Gci = 2 w (H - E)c, in the AO basis."""
 
     ci_z = np.asarray(ci_z, dtype=float)
     expected = int(backend.nroots) * int(backend.ndet)

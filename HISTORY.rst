@@ -5,6 +5,23 @@ History
 Unreleased
 ----------
 
+* Added adiabatic fewest-switches surface hopping with ``pyqed.namd.FSSH``.
+  The molecular ``SACASSCFScanner`` defaults to translation-corrected
+  couplings (``nac_gauge="etfs"``) for both electronic propagation and
+  momentum rescaling. Use ``nac_gauge="full"`` for full wavefunction
+  derivative couplings.
+* Added two- and three-state augmented surface hopping
+  (``decoherence="afssh"``) and the optional Shenvi parallel-momentum
+  electronic phase (``electronic_phase="shenvi"``) for ordinary FSSH,
+  energy-based decoherence and A-FSSH. Added Subotnik's three-state Model X,
+  batched electronic propagators and faster transport of augmented moments.
+  FSSH benchmark drivers are in ``benchmarks/fssh/``. Benchmark and plotting
+  commands take an explicit data or output path.
+* ``MCSCFZVector.from_second_order_driver`` now defaults to
+  ``symmetrize=False``. It builds the nonsymmetric Jacobian of the SA-CASSCF
+  orbital gradient and CI residuals. Passing ``symmetrize=True`` raises
+  ``ValueError``. Callers should omit the argument or pass ``False``.
+  Gradients and derivative couplings use the transpose of this Jacobian.
 * Corrected ``LegendreDVR.t()`` to use the positive-semidefinite derivative
   quadratic form, rather than symmetrizing the squared cardinal derivative.
   Its flat-coordinate convention is now explicitly documented as natural

@@ -16,7 +16,7 @@ def test_nac_from_displaced_overlaps_is_antisymmetric():
     np.testing.assert_allclose(np.diag(nac), 0.0)
 
 
-def test_mcscf_nac_driver_with_custom_point_builder():
+def test_mcscf_nac_driver_with_custom_point_builder(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.nac.sacasscf import OverlapNACDriver
 
@@ -31,7 +31,7 @@ def test_mcscf_nac_driver_with_custom_point_builder():
             return np.eye(2) + delta * generator
 
     mol = Molecule(atom=[["H", (0.0, 0.0, 0.0)]], basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     driver = OverlapNACDriver(
         mol,
         ncas=1,
@@ -91,7 +91,7 @@ def test_nac_rhs_from_hamiltonian_derivative_builds_property_gradient():
     np.testing.assert_allclose(result.solution, -rhs.vector)
 
 
-def test_nac_rhs_from_integrals_smoke():
+def test_nac_rhs_from_integrals_smoke(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
     from pyqed.qchem.mcscf.direct_ci import CASCI
@@ -99,7 +99,7 @@ def test_nac_rhs_from_integrals_smoke():
     from pyqed.qchem.mcscf.zvector import MCSCFZVector
 
     mol = Molecule(atom="H 0 0 0; H 0 0 1.4", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     mc = CASCI(mf, ncas=2, nelecas=2, verbose=0).run(nstates=2, method="direct_ci")
     driver = SecondOrderCASSCF(mf, ncas=2, nelecas=2, max_cycle=1, verbose=0)
@@ -130,7 +130,7 @@ def test_nac_rhs_from_integrals_smoke():
     assert np.all(np.isfinite(rhs.vector))
 
 
-def test_mo_derivs_and_cartesian_rhs_smoke():
+def test_mo_derivs_and_cartesian_rhs_smoke(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
     from pyqed.qchem.mcscf.direct_ci import CASCI
@@ -138,7 +138,7 @@ def test_mo_derivs_and_cartesian_rhs_smoke():
     from pyqed.qchem.mcscf.zvector import MCSCFZVector
 
     mol = Molecule(atom="H 0 0 0; H 0 0 1.4", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     mc = CASCI(mf, ncas=2, nelecas=2, verbose=0).run(nstates=2, method="direct_ci")
     driver = SecondOrderCASSCF(mf, ncas=2, nelecas=2, max_cycle=1, verbose=0)
@@ -168,7 +168,7 @@ def test_mo_derivs_and_cartesian_rhs_smoke():
     assert all(np.all(np.isfinite(item.vector)) for item in rhs)
 
 
-def test_nac_csf_and_state_pair_rhs_smoke():
+def test_nac_csf_and_state_pair_rhs_smoke(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
     from pyqed.qchem.mcscf.direct_ci import CASCI
@@ -176,7 +176,7 @@ def test_nac_csf_and_state_pair_rhs_smoke():
     from pyqed.qchem.mcscf.zvector import MCSCFZVector
 
     mol = Molecule(atom="H 0 0 0; H 0 0 1.4", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     mc = CASCI(mf, ncas=2, nelecas=2, verbose=0).run(nstates=2, method="direct_ci")
     driver = SecondOrderCASSCF(mf, ncas=2, nelecas=2, max_cycle=1, verbose=0)
@@ -206,13 +206,13 @@ def test_nac_csf_and_state_pair_rhs_smoke():
     assert np.all(np.isfinite(rhs.vector))
 
 
-def test_fixed_orbital_casci_nac_smoke():
+def test_fixed_orbital_casci_nac_smoke(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.direct_ci import CASCI
     from pyqed.qchem.nac.sacasscf import casci_nac
 
     mol = Molecule(atom="H 0 0 0; H 0 0 1.4", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     mc = CASCI(mf, ncas=2, nelecas=2, verbose=0).run(nstates=2, method="direct_ci")
 
@@ -233,13 +233,13 @@ def test_fixed_orbital_casci_nac_smoke():
     np.testing.assert_allclose(full.nac + np.swapaxes(full.nac, 0, 1), 0.0)
 
 
-def test_direct_ci_rdm_convention_for_nac_response():
+def test_direct_ci_rdm_convention_for_nac_response(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.direct_ci import CASCI
     from pyqed.qchem.nac.sacasscf import _symmetrized_transition_rdms_with_core
 
     mol = Molecule(atom="H 0 0 0; H 0 0 1.4", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     mc = CASCI(mf, ncas=2, nelecas=2, verbose=0).run(nstates=2, method="direct_ci")
 
@@ -276,7 +276,7 @@ def test_direct_ci_rdm_convention_for_nac_response():
     np.testing.assert_allclose(dm2, dm2.transpose(1, 0, 3, 2), atol=1.0e-12)
 
 
-def test_relaxed_nac_and_scanner_return_standard_contract():
+def test_relaxed_nac_and_scanner_return_standard_contract(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
     from pyqed.qchem.mcscf.direct_ci import CASCI
@@ -284,7 +284,7 @@ def test_relaxed_nac_and_scanner_return_standard_contract():
     from pyqed.qchem.mcscf.zvector import MCSCFZVector
 
     mol = Molecule(atom="H 0 0 0; H 0 0 1.4", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     mc = CASCI(mf, ncas=2, nelecas=2, verbose=0).run(nstates=2, method="direct_ci")
     driver = SecondOrderCASSCF(mf, ncas=2, nelecas=2, max_cycle=1, verbose=0)
@@ -329,14 +329,14 @@ def test_relaxed_nac_and_scanner_return_standard_contract():
     np.testing.assert_allclose(nac, result.nac)
 
 
-def test_relaxed_nac_default_derivatives_use_driver_mo_coeff():
+def test_relaxed_nac_default_derivatives_use_driver_mo_coeff(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
     from pyqed.qchem.mcscf.direct_ci import CASCI
     from pyqed.qchem.nac.sacasscf import ResponseBackend, mo_derivs, relaxed_nac
 
     mol = Molecule(atom="H 0 0 0; H 0 0 1.4", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     mc = CASCI(mf, ncas=2, nelecas=2, verbose=0).run(nstates=2, method="direct_ci")
     driver = SecondOrderCASSCF(mf, ncas=2, nelecas=2, max_cycle=1, verbose=0)
@@ -365,14 +365,14 @@ def test_relaxed_nac_default_derivatives_use_driver_mo_coeff():
     np.testing.assert_allclose(default.nac, explicit.nac)
 
 
-def test_ao_lagrange_response_contraction_smoke():
+def test_ao_lagrange_response_contraction_smoke(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
     from pyqed.qchem.nac.sacasscf import ResponseBackend, relaxed_nac
     from pyqed.qchem.mcscf.zvector import MCSCFZVector
 
     mol = Molecule(atom="Li 0 0 0; H 0 0 3.0", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     driver = SecondOrderCASSCF(
         mf,
@@ -407,14 +407,14 @@ def test_ao_lagrange_response_contraction_smoke():
     np.testing.assert_allclose(result.nac + np.swapaxes(result.nac, 0, 1), 0.0)
 
 
-def test_nac_gauge_full_matches_explicit_ao_options():
+def test_nac_gauge_full_matches_explicit_ao_options(mcscf_integral_options):
     from pyqed.qchem import Molecule
     from pyqed.qchem.mcscf.casscf import SecondOrderCASSCF
     from pyqed.qchem.nac.sacasscf import ResponseBackend, relaxed_nac
     from pyqed.qchem.mcscf.zvector import MCSCFZVector
 
     mol = Molecule(atom="Li 0 0 0; H 0.2 0.1 3.0", basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=80)
     driver = SecondOrderCASSCF(
         mf,
@@ -454,7 +454,7 @@ def test_nac_gauge_full_matches_explicit_ao_options():
     np.testing.assert_allclose(via_gauge.correction, explicit.correction)
 
 
-def test_full_ao_nac_matches_pyscf_on_small_h2o():
+def test_full_ao_nac_matches_pyscf_on_small_h2o(mcscf_integral_options):
     import pytest
 
     pytest.importorskip("pyscf")
@@ -470,13 +470,13 @@ def test_full_ao_nac_matches_pyscf_on_small_h2o():
     pair = (0, 2)
 
     mol = Molecule(atom=atom, basis="sto-3g", unit="bohr")
-    mol.build()
+    mol.build(options=mcscf_integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=100)
     driver = SecondOrderCASSCF(
         mf,
         ncas=4,
         nelecas=4,
-        max_cycle=100,
+        max_cycle=250,
         verbose=0,
         coupling="full",
         conv_tol=1.0e-9,
@@ -547,7 +547,7 @@ def _h3plus_atom(coords):
     return "; ".join("H {:.12f} {:.12f} {:.12f}".format(*coord) for coord in np.asarray(coords, dtype=float))
 
 
-def _h3plus_sacasscf(coords):
+def _h3plus_sacasscf(coords, integral_options):
     from pyqed.qchem import Molecule, SecondOrderCASSCF
 
     mol = Molecule(
@@ -557,7 +557,7 @@ def _h3plus_sacasscf(coords):
         spin=0,
         unit="bohr",
     )
-    mol.build(eri="dense")
+    mol.build(eri="dense", options=integral_options)
     mf = mol.RHF(verbose=0).run(max_cycle=100)
     return (
         SecondOrderCASSCF(
@@ -603,7 +603,7 @@ def _best_sign_error(a, b):
     return sign, float(np.max(np.abs(diff))), float(np.sqrt(np.mean(diff * diff)))
 
 
-def test_h3plus_sacasscf_overlap_fd_matches_analytic_component():
+def test_h3plus_sacasscf_overlap_fd_matches_analytic_component(mcscf_integral_options):
     from pyqed.qchem.mcscf.casci import overlap
     from pyqed.qchem.nac.sacasscf import nac_from_displaced_overlaps
 
@@ -615,13 +615,13 @@ def test_h3plus_sacasscf_overlap_fd_matches_analytic_component():
         ]
     )
     step = 5.0e-4
-    ref = _h3plus_sacasscf(coords)
+    ref = _h3plus_sacasscf(coords, mcscf_integral_options)
     analytic = _h3plus_relaxed_nac(ref, include_csf=True)
 
     displacement = np.zeros_like(coords)
     displacement[1, 2] = step
-    plus = _h3plus_sacasscf(coords + displacement)
-    minus = _h3plus_sacasscf(coords - displacement)
+    plus = _h3plus_sacasscf(coords + displacement, mcscf_integral_options)
+    minus = _h3plus_sacasscf(coords - displacement, mcscf_integral_options)
     overlap_plus = overlap(ref.casci, plus.casci)[:3, :3]
     overlap_minus = overlap(ref.casci, minus.casci)[:3, :3]
     fd = nac_from_displaced_overlaps(overlap_plus, overlap_minus, step)
@@ -631,7 +631,7 @@ def test_h3plus_sacasscf_overlap_fd_matches_analytic_component():
     np.testing.assert_allclose(analytic.nac + np.swapaxes(analytic.nac, 0, 1), 0.0, atol=1.0e-12)
 
 
-def test_h3plus_sacasscf_nac_gauge_continuity_scan():
+def test_h3plus_sacasscf_nac_gauge_continuity_scan(mcscf_integral_options):
     start = np.array(
         [
             [0.0, 0.0, 0.0],
@@ -650,7 +650,7 @@ def test_h3plus_sacasscf_nac_gauge_continuity_scan():
     previous = None
     previous_norm = None
     for t in (0.0, 0.5, 1.0):
-        driver = _h3plus_sacasscf((1.0 - t) * start + t * stop)
+        driver = _h3plus_sacasscf((1.0 - t) * start + t * stop, mcscf_integral_options)
         result = _h3plus_relaxed_nac(driver, include_csf=True)
         vector = result.nac[2, 1]
         norm = float(np.linalg.norm(vector))
@@ -665,7 +665,10 @@ def test_h3plus_sacasscf_nac_gauge_continuity_scan():
         previous_norm = norm
 
 
-def test_h3plus_sacasscf_pyscf_csf_decomposition_regression():
+def test_h3plus_sacasscf_pyscf_csf_decomposition_regression(mcscf_integral_options):
+    import pytest
+
+    pytest.importorskip("pyscf")
     from pyscf import gto, mcscf, scf
     from pyscf.nac import sacasscf
 
@@ -693,7 +696,7 @@ def test_h3plus_sacasscf_pyscf_csf_decomposition_regression():
         use_etfs=False,
     ).kernel().reshape(-1)
 
-    driver = _h3plus_sacasscf(coords)
+    driver = _h3plus_sacasscf(coords, mcscf_integral_options)
     corrected = _h3plus_relaxed_nac(driver, include_csf=True)
     folded = _h3plus_relaxed_nac(driver, include_csf=False)
 

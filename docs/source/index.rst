@@ -60,6 +60,7 @@ to its current documentation, examples, and tests.
    periodic_phonons
    mace_ldr
    tddft_ehrenfest
+   fssh
    mps
    su2_letta
    peps

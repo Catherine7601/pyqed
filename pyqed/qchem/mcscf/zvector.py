@@ -207,20 +207,25 @@ class MCSCFZVector:
         eri_mo=None,
         nroots: int | None = None,
         weights=None,
-        symmetrize: bool = True,
+        symmetrize: bool = False,
     ) -> "MCSCFZVector":
         """Build a coupled dense system from a native second-order MCSCF object.
 
-        This currently uses the dense MO-integral path.  Cholesky/factorized
-        response can be added behind the same API later.
+        Orbital rows differentiate the energy gradient with respect to both
+        bra and ket. CI rows differentiate the weighted eigenvalue residual.
+        Their Jacobian is nonsymmetric. The adjoint response uses its transpose.
         """
 
         if getattr(driver, "use_cholesky", False):
             raise NotImplementedError("MCSCFZVector currently expects dense MO integrals.")
+        if symmetrize:
+            raise ValueError("The orbital-gradient/CI-residual Jacobian cannot be symmetrized.")
+        if mo_coeff is None:
+            mo_coeff = getattr(driver, "mo_coeff", None)
         if mo_coeff is None:
             mo_coeff = getattr(driver.mf, "mo_coeff", None)
         if mo_coeff is None:
-            raise ValueError("mo_coeff must be supplied or available as driver.mf.mo_coeff.")
+            raise ValueError("Supply MO coefficients or a driver with converged orbitals.")
         if h1_mo is None or eri_mo is None:
             h1_mo, eri_mo = driver._get_integrals(mo_coeff)
 
@@ -292,7 +297,7 @@ class MCSCFZVector:
                 active_energies,
                 strict=True,
             ):
-                out_orb += float(weight) * driver._orbital_gradient_from_ci_response_adjoint(
+                out_orb += 2.0 * float(weight) * driver._orbital_gradient_from_ci_response_adjoint(
                     mc,
                     h1_mo,
                     eri_mo,

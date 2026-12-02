@@ -1,18 +1,8 @@
 import os
+from importlib import import_module
 
 
 if os.environ.get("PYQED_LIGHTWEIGHT_IMPORTS") != "1":
-    from .bh import BornHuang2, BornHuang
-    from .ehrenfest import (
-        AbInitioEhrenfest,
-        CoupledOscillatorModel,
-        Ehrenfest,
-        EhrenfestTrajectory,
-        GeometricEhrenfest,
-        TDDFTDriver,
-        TDDFTEhrenfest,
-        TDDFTTrajectory,
-    )
     from .ldrfg import (
         AbInitioLDRFGAdapter,
         LDRFG,
@@ -20,16 +10,6 @@ if os.environ.get("PYQED_LIGHTWEIGHT_IMPORTS") != "1":
         grad_overlap_from_derivative_couplings,
     )
     from .psgldr import PSGLDR, PSGLDRRHS
-    from .tdscf import TDSCF, TDSCFTrajectory
-    from .rtldr import (
-        RTLDR,
-        RTLDRTrajectory,
-        RTTDHFFrame,
-        RetainedStateRTLDR,
-        RetainedStateTrajectory,
-        det_overlap,
-        frames_from_overlap,
-    )
     from .liquid_ldr import (
         LiquidAvoidedCrossingLDRModel,
         EmbeddedLDRFGTDVPModel,
@@ -94,7 +74,26 @@ if os.environ.get("PYQED_LIGHTWEIGHT_IMPORTS") != "1":
     )
 
 
+# Load solvers with optional electronic-structure or JIT dependencies on demand.
+_solver_modules = {
+    "FSSH": ".fssh",
+    **dict.fromkeys(("BornHuang", "BornHuang2"), ".bh"),
+    **dict.fromkeys(("AbInitioEhrenfest", "CoupledOscillatorModel", "Ehrenfest",
+                     "EhrenfestTrajectory", "GeometricEhrenfest", "TDDFTDriver",
+                     "TDDFTEhrenfest", "TDDFTTrajectory"), ".ehrenfest"),
+    **dict.fromkeys(("TDSCF", "TDSCFTrajectory"), ".tdscf"),
+    **dict.fromkeys(("RTLDR", "RTLDRTrajectory", "RTTDHFFrame", "RetainedStateRTLDR",
+                     "RetainedStateTrajectory", "det_overlap", "frames_from_overlap"), ".rtldr"),
+}
+
+
 def __getattr__(name):
+    if name in {"bh", "ehrenfest", "mf", "tdscf", "rtldr"}:
+        return import_module("." + name, __name__)
+    if name in _solver_modules:
+        value = getattr(import_module(_solver_modules[name], __name__), name)
+        globals()[name] = value
+        return value
     if name == "WavepacketScattering":
         from .scattering import WavepacketScattering
 
@@ -154,6 +153,7 @@ __all__ = [
     "CoupledOscillatorModel",
     "Ehrenfest",
     "EhrenfestTrajectory",
+    "FSSH",
     "GeometricEhrenfest",
     "AbInitioLDRFGAdapter",
     "LDRFG",

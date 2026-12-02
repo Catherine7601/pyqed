@@ -64,6 +64,20 @@ from ..ci.fci import FCIStringBasis
 from .integral_blocks import IntegralBlocks, FactorIntegralBlocks
 
 
+class _IdentityRefs:
+    """Keep a cache entry's inputs alive and compare them without array equality."""
+
+    __slots__ = ("objects",)
+
+    def __init__(self, *objects):
+        self.objects = objects
+
+    def __eq__(self, other):
+        if not isinstance(other, _IdentityRefs) or len(self.objects) != len(other.objects):
+            return False
+        return all(left is right for left, right in zip(self.objects, other.objects))
+
+
 class OrbitalDIIS:
     """Pulay extrapolation for anti-Hermitian orbital-rotation generators."""
 
@@ -3513,7 +3527,7 @@ class SecondOrderCASSCF(FirstOrderCASSCF):
         )
 
     def _active_integral_derivative_basis(self, mc, h1_mo, eri_mo):
-        key = (id(h1_mo), id(eri_mo), int(mc.ncore), int(mc.ncas), int(self.nmo))
+        key = (_IdentityRefs(h1_mo, eri_mo), int(mc.ncore), int(mc.ncas), int(self.nmo))
         if (
             self._full_derivative_cache is not None
             and self._full_derivative_cache.get("key") == key
@@ -3556,8 +3570,7 @@ class SecondOrderCASSCF(FirstOrderCASSCF):
     def _active_integral_derivative_basis_factors(self, mc, h1_mo, pair_factors):
         key = (
             "factor",
-            id(h1_mo),
-            id(pair_factors),
+            _IdentityRefs(h1_mo, pair_factors),
             int(mc.ncore),
             int(mc.ncas),
             int(self.nmo),
@@ -3616,7 +3629,7 @@ class SecondOrderCASSCF(FirstOrderCASSCF):
         return float(np.real(out))
 
     def _core_energy_derivative_basis(self, mc, h1_mo, eri_mo):
-        key = (id(h1_mo), id(eri_mo), int(mc.ncore), int(mc.ncas), int(self.nmo), "core")
+        key = (_IdentityRefs(h1_mo, eri_mo), int(mc.ncore), int(mc.ncas), int(self.nmo), "core")
         if (
             self._full_derivative_cache is not None
             and self._full_derivative_cache.get("core_key") == key
@@ -3645,8 +3658,7 @@ class SecondOrderCASSCF(FirstOrderCASSCF):
     def _core_energy_derivative_basis_factors(self, mc, h1_mo, pair_factors):
         key = (
             "factor",
-            id(h1_mo),
-            id(pair_factors),
+            _IdentityRefs(h1_mo, pair_factors),
             int(mc.ncore),
             int(mc.ncas),
             int(self.nmo),
@@ -3686,7 +3698,7 @@ class SecondOrderCASSCF(FirstOrderCASSCF):
 
     def _derivative_sigma_basis(self, mc, h1_mo, eri_mo, c0):
         dh1_basis, deri_basis = self._active_integral_derivative_basis(mc, h1_mo, eri_mo)
-        key = (id(h1_mo), id(eri_mo), id(c0), int(mc.ncore), int(mc.ncas), int(self.nmo))
+        key = (_IdentityRefs(mc, h1_mo, eri_mo, c0), int(mc.ncore), int(mc.ncas), int(self.nmo))
         if (
             self._full_derivative_sigma_cache is not None
             and self._full_derivative_sigma_cache.get("key") == key
@@ -3736,9 +3748,7 @@ class SecondOrderCASSCF(FirstOrderCASSCF):
         )
         key = (
             "factor",
-            id(h1_mo),
-            id(pair_factors),
-            id(c0),
+            _IdentityRefs(mc, h1_mo, pair_factors, c0),
             int(mc.ncore),
             int(mc.ncas),
             int(self.nmo),
@@ -3816,12 +3826,12 @@ class SecondOrderCASSCF(FirstOrderCASSCF):
         return sigma_mc
 
     def _cached_integral_sigma_casci(self, mc, h1_mo, eri_mo):
-        key = (id(mc), id(h1_mo), id(eri_mo))
-        cached = self._joint_trial_sigma_cache.get(key)
-        if cached is not None:
-            return cached
+        key = _IdentityRefs(mc, h1_mo, eri_mo)
+        cached = self._joint_trial_sigma_cache.get("dense")
+        if cached is not None and cached[0] == key:
+            return cached[1]
         sigma_mc = self._make_integral_sigma_casci(mc, h1_mo, eri_mo)
-        self._joint_trial_sigma_cache[key] = sigma_mc
+        self._joint_trial_sigma_cache["dense"] = (key, sigma_mc)
         return sigma_mc
 
     def _make_factor_integral_sigma_casci(self, mc, h1_mo, pair_factors):
@@ -3840,12 +3850,12 @@ class SecondOrderCASSCF(FirstOrderCASSCF):
         return sigma_mc
 
     def _cached_factor_integral_sigma_casci(self, mc, h1_mo, pair_factors):
-        key = ("factor", id(mc), id(h1_mo), id(pair_factors))
-        cached = self._joint_trial_sigma_cache.get(key)
-        if cached is not None:
-            return cached
+        key = _IdentityRefs(mc, h1_mo, pair_factors)
+        cached = self._joint_trial_sigma_cache.get("factor")
+        if cached is not None and cached[0] == key:
+            return cached[1]
         sigma_mc = self._make_factor_integral_sigma_casci(mc, h1_mo, pair_factors)
-        self._joint_trial_sigma_cache[key] = sigma_mc
+        self._joint_trial_sigma_cache["factor"] = (key, sigma_mc)
         return sigma_mc
 
     def _make_active_sigma_casci(self, mc, h1_active, eri_active):
